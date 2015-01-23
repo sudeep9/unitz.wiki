@@ -43,7 +43,7 @@ from unitz import unit, done
 
 @unit('add_numbers')
 def add(num1, num2):
-    o_result = num1 * num2
+    o_result = num1 + num2
     print "{0} + {1} = {2}".format(num1, num2, o_result)
     return done()
 ```
@@ -157,3 +157,92 @@ The `listf <config>` command lists flows in `<config>` and flows from inherited 
 
 ### Running a flow
 
+```shell
+sj:/Users/sudeepjathar/lab/unitz_tut> unitz run math_config add
+Addition #1 ..................................................................... start
+3 + 2 = 6
+Addition #1 ..................................................................... ok
+```
+
+The command format is `unitz run <config> <flow name> [flow args]`. 
+
+### Chaining
+
+We added 3 + 2 .. lets try generating fibonacci series using same unit. For this we will add a flow 'fibo' in `math_config.py`:
+
+```python
+flows['fibo'] = {
+    'order' : ['A1', 'A2', 'A2', 'A2', 'A2', 'A2', 'A2'],
+    'instances' : {
+         'A1' : {
+              'unit' : 'add_numbers',
+              'num1' : 0,
+              'num2' : 1,
+              'num1+' : 'num2',
+         },
+         'A2' : {
+              'unit' : 'add_numbers',
+              '+num2' : 'result',
+              'num1+' : 'num2',
+         },
+    }
+}
+```
+
+Lets run it:
+
+```shell
+sj:/Users/sudeepjathar/lab/unitz_tut> unitz run math_config fibo
+A1 .............................................................................. start
+0 + 1 = 1
+A1 .............................................................................. ok
+A2 .............................................................................. start
+1 + 1 = 2
+A2 .............................................................................. ok
+A2 .............................................................................. start
+1 + 2 = 3
+A2 .............................................................................. ok
+A2 .............................................................................. start
+2 + 3 = 5
+A2 .............................................................................. ok
+A2 .............................................................................. start
+3 + 5 = 8
+A2 .............................................................................. ok
+A2 .............................................................................. start
+5 + 8 = 13
+A2 .............................................................................. ok
+A2 .............................................................................. start
+8 + 13 = 21
+A2 .............................................................................. ok
+```
+
+Ok, the initial 0,1 are missing in the sequence, but you get the idea. We just took simple add unit and converted into fibonacci sequence ... so how did it happen? Its a feature called chaining. Lets look at it piece by piece:
+
+```python
+         'A1' : {
+              'unit' : 'add_numbers',
+              'num1' : 0,
+              'num2' : 1,
+              'num1+' : 'num2',
+         },
+```
+What it says is that 'execute unit add_numbers with num1 & num2 as params and after execution set the value of num1 as num2'. This 'after' part is specified with `num1+' : 'num2',`. The trailing `+` sign indicates that assignment needs to be done after the execution. Before execution the values were num1 = 0, num2 = 1. During execution o_result = 1, num1 = 0 and num2 = 1. Now that unit is executed ... we copy num1 = num2 and hence num1 = 1 and num2 = 1 and o_result is still 1.
+
+Now we execute 'A2': 
+
+```python
+         'A2' : {
+              'unit' : 'add_numbers',
+              '+num2' : 'result',
+              'num1+' : 'num2',
+         },
+```
+
+Now, here action takes place both points i.e. before and after the execution. So what do have now from previous instance? num1 = 1, num2 = 1 and o_result = 1. Since `'+num2' : 'result',` has leading `+` sign we copy num2 = result. result here is nothing but 'o_result'. So just before executing we now have num1 = 1 (unchanged from A1 instance), num2 = 1 (after copying) and result = 1 (unchanged from A1).
+
+Now we execute the unit and after it executes we have num1 = 1, num2 = 1 and o_result = 2. Since `'num1+' : 'num2',` has trailing '+' sign we execute after the unit execution. We now copy num1 = num2. So after this the values are: num1 = 1, num2 = 1 and result = 2.
+
+Note the `'order' : ['A1', 'A2', 'A2', 'A2', 'A2', 'A2', 'A2']` ... we repeatedly call 'A2', the next 'A2' chains the previous 'A2' and hence the fibonacci sequence is generated.
+
+Phew!! I hope this was clear!!
+ 
