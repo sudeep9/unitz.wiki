@@ -232,7 +232,7 @@ flows['add'] = {
 
 We added instance `Get input` and tied with the unit `cli_positional_args`. We want 2 position int args `n1` & `n2` and thus specified in `'argnames' : [('n1', 'int'), ('n2','int')],`
 
-Now once this unit executes, unit will make `input_n1` and `input_n2` available. Since `add_numbers` need `num1` and `num2` we tie these by specifying `'num1+' : 'input_n1', 'num2+' : 'input_n2'`. The trailing `+` in `num1+` means that after executing the unit, copy num1 = input_n1. Similarly for `num2+'. Since now we have `num1` and `num2` we do not have to specify them in `Addition #1`. 
+Now once this unit executes, unit will make `input_n1` and `input_n2` available. Since `add_numbers` need `num1` and `num2` we tie these by specifying `'num1+' : 'input_n1', 'num2+' : 'input_n2'`. The trailing `+` in `num1+` means that after executing the unit, copy num1 = input_n1. Similarly for `num2+'`. Since now we have `num1` and `num2` we do not have to specify them in `Addition #1`. 
 
 So we took the output of `cli_positional_args` and fed it as input to `add_numbers`. In other words we chained the two units. This feature is called **chaining**
 
@@ -263,10 +263,54 @@ Addition #1 ....................................................................
 3 + 4 = 7
 ``` 
 
+### Polymorphism of depending on configuration
 
-### Complex Example: Fibonacci series.
+unitz has a feature where the behaviour of a flow can differ depending on the configuration which is used. It is illustrated below.
 
-We added 3 + 2 .. lets try generating fibonacci series using same unit. For this we will add a flow 'fibo' in `math_config.py`:
+Now you have developed math_units & math_config you give it to your friend so that he can re-use it.
+He develops an idea to add 3 numbers and extend your `add` flow.
+
+He creates super_math_config.py:
+
+```python
+from math_config import *
+
+flows['add']['instances']['Get input'] = {
+    'unit' : 'cli_positional_args',
+    'argnames' : [('n1', 'int'), ('n2','int'), ('n3', 'int')],
+}
+
+flows['add']['instances']['Addition #2'] = {
+    'unit' : 'add_numbers',
+    '+num1' : 'result',
+    '+num2' : 'input_n3'
+}
+flows['add']['order'].append('Addition #2')
+```
+
+Your friend imports your config `from math_config import *`. He decides to selectively override the `add` flow.
+He adds 3rd positional arg in `'argnames' : [('n1', 'int'), ('n2','int'), ('n3', 'int')],`. 
+
+He then adds another instance `Addition #2` where it is scheduled to run after Addition #1. In Addition #2, num1 is mapped to result of Addition #1 and num2 is mapped to 3rd positional arg.
+
+After running it
+```shell
+sj:/Users/sudeepjathar/lab/unitz_tut> python unitz/unitz run super_math_config add 3 4 5
+Get input ....................................................................... start
+Get input ....................................................................... ok
+Addition #1 ..................................................................... start
+3 + 4 = 7
+Addition #1 ..................................................................... ok
+Addition #2 ..................................................................... start
+7 + 5 = 12
+Addition #2 ..................................................................... ok
+```
+
+So, the flow `add` behaves differently depending on whether `math_config` or `super_math_config` is used.
+
+### Complex Example of chaining: Fibonacci series.
+
+Lets try generating fibonacci series using `add_numbers` unit. For this we will add a flow 'fibo' in `math_config.py`:
 
 ```python
 flows['fibo'] = {
