@@ -166,7 +166,105 @@ Addition #1 ....................................................................
 
 The command format is `unitz run <config> <flow name> [flow args]`. 
 
-### Chaining
+### Integrating other units and chaining
+
+The two numbers were hard-coded. What if if we want to accept commandline args? Lets say that someone has written a unit which parses the commandline args. Lets say that it is in helper_units.py:
+
+```python
+from unitz import unit, done
+
+@unit('cli_positional_args')
+def get_cli_positional_args(argnames):
+    import sys
+
+    if len(sys.argv[4:]) < len(argnames):
+        print "Not enough args"
+        return done(False)
+
+    cli_args = sys.argv[4:]
+    local_vars = locals()
+    for i, arg in enumerate(argnames):
+        name, arg_type = arg
+        if arg_type == 'int':
+            value = int(cli_args[i])
+        else:
+            value =  cli_args[i]
+
+        local_vars['o_input_{0}'.format(name)] = value
+
+    return done()
+```
+
+The unit `cli_positional_args` accepts argnames as list of tuples where each tuple is (name, type). For each name the unit will make 'input_<name>' available in context for other units to use. 
+e.g if you give `argnames = [('abc', 'int')]`, it will convert the command line arg to int and store in `input_abc`. It is not important as to how this unit works. All you care is input and output.
+
+For us to use this lets add this in the `math_config.py`:
+```python
+from unitzcore import *
+
+unit_modules.append('math_units')
+unit_modules.append('helper_units')
+```  
+
+and now we can add it in the flow (in math_config.py):
+
+```python
+from unitzcore import *
+
+unit_modules.append('math_units')
+unit_modules.append('helper_units')
+
+flows['add'] = {
+    'order' : ['Get input', 'Addition #1'],
+    'instances' : {
+        'Get input' : {
+            'unit' : 'cli_positional_args',
+            'argnames' : [('n1', 'int'), ('n2','int')],
+            'num1+' : 'input_n1',
+            'num2+' : 'input_n2'
+        },
+        'Addition #1' : {
+              'unit' : 'add_numbers',
+        }
+    }
+}
+```
+
+We added instance `Get input` and tied with the unit `cli_positional_args`. We want 2 position int args `n1` & `n2` and thus specified in `'argnames' : [('n1', 'int'), ('n2','int')],`
+
+Now once this unit executes, unit will make `input_n1` and `input_n2` available. Since `add_numbers` need `num1` and `num2` we tie these by specifying `'num1+' : 'input_n1', 'num2+' : 'input_n2'`. The trailing `+` in `num1+` means that after executing the unit, copy num1 = input_n1. Similarly for `num2+'. Since now we have `num1` and `num2` we do not have to specify them in `Addition #1`. 
+
+So we took the output of `cli_positional_args` and fed it as input to `add_numbers`. In other words we chained the two units. This feature is called **chaining**
+
+Note that the same thing can be achieved by specifying like this:
+
+```python
+    'instances' : {
+        'Get input' : {
+            'unit' : 'cli_positional_args',
+            'argnames' : [('n1', 'int'), ('n2','int')],
+        },
+        'Addition #1' : {
+            'unit' : 'add_numbers',
+            '+num1' : 'input_n1',
+            '+num2' : 'input_n2'
+        }
+    }
+```
+
+In this case the difference is that the leading `+` in `+num1` means that before executing Addition #1 copy num1 = input_n1
+
+Lets run:
+```shell
+sj:/Users/sudeepjathar/lab/unitz_tut> python unitz/unitz run math_config add 3 4
+Get input ....................................................................... start
+Get input ....................................................................... ok
+Addition #1 ..................................................................... start
+3 + 4 = 7
+``` 
+
+
+### Complex Example: Fibonacci series.
 
 We added 3 + 2 .. lets try generating fibonacci series using same unit. For this we will add a flow 'fibo' in `math_config.py`:
 
