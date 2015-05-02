@@ -5,7 +5,7 @@ For tutorial you will need Pyhton 2.7.X installed.
 Clone the repository
 
 ```shell
-sj:/Users/sudeepjathar/lab/unitz_tut> git clone --depth=1 https://github.com/sudeep9/unitz.git
+sj:/Users/sudeepjathar/lab/unitz_tut> git clone https://github.com/sudeep9/unitz.git
 Cloning into 'unitz'...
 remote: Counting objects: 20, done.
 remote: Compressing objects: 100% (16/16), done.
@@ -17,8 +17,7 @@ total 0
 
 sj:/Users/sudeepjathar/lab/unitz_tut> cd unitz/
 sj:/Users/sudeepjathar/lab/unitz_tut/unitz> source setenv_unitz
-sj:/Users/sudeepjathar/lab/unitz_tut/unitz> cd ..
-sj:/Users/sudeepjathar/lab/unitz_tut> unitz
+sj:/Users/sudeepjathar/lab/unitz_tut/unitz> unitz
 Usage: unitz <command> [args]
 <command>: The command which needs to run.
 [args]: Zero or more args. This varies according commands
@@ -26,122 +25,83 @@ Usage: unitz <command> [args]
 Need more details? help commands take arguments, run: unitz help help
 ```
 
-We will start of developing a basic unit and will keep evolving it to highlight different features
+For this tutorial, we will develop a flow which will parse a file containing integers and sum it. All the units for this tutorial will be developed in `tut_units.py` and its configuration file will be `tut_config.yml`.
 
-### Unit to add two numbers
+We will develop the following units:
 
-Lets start writing in `math_units.py` (ensure to give this file executable permissions)
+1. Unit to parse the file into a list of integers
+2. Unit to sum the list of integers
+
+### Units to parse the file and sum the integers
+
+Here is the code for the two units:
 
 ```python
-from unitz import unit, done
-```
-
-We imported unit & done which will be needed. This is what you typically will always import for writing units.
-Lets add the unit
-```python
+#tut_units.py
 from unitz import unit, done
 
-@unit('add_numbers')
-def add(num1, num2):
-    o_result = num1 + num2
-    print "{0} + {1} = {2}".format(num1, num2, o_result)
+@unit('Parse file newline')
+def parse_file_newline(filename):
+    o_parsed_ints = []
+    with open(filename) as f:
+        for line in f:
+            o_parsed_ints.append(int(line))
+            
+    return done()
+    
+@unit('Sum integer list')
+def sum_integer_list(int_list):
+    o_sum = 0
+    for n in int_list:
+        o_sum += n
+    print 'Sum =', o_sum
+    
     return done()
 ```
 
-The `@unit` is a decorator which converts a python function into a unit. Simple positional & keyword args are also allowed. Ideally a unit should have clear input and output. We capture the result in output variable `o_result`. The values of variables starting with `o_` available after the unit is executed. 
+A little bit about `units`:
 
-The `add_numbers` is the unit name which is what others will use. They will never know or use the function name `add`. We return the function by calling `done()`. This function actually captures the output variables. The return value of `done()` is boolean; True for success and False is failure. If a unit wants to return a failure then call `done(False)`. 
+* Every unit is a simple stateless python function. 
+* The `*args, **kargs` as parameters are not supported right now. 
+* A unit should return using `return done()` function. 
+* If something goes wrong in the unit one can do `return done(False)` which indicates failure.
+* All the variables starting with `o_` are captured (which will be elaborated below)
 
-Its optional i.e. if you do not wish to capture anything do not call it. In that case the return value of the unit will be `None` which is treated as success.
+Lets configure our flow in a YAML file (indentation is important):
 
+```yaml
+include: unitz
+unit_modules: [tut_units]
 
-### Writing math flow
-
-We will now make use of the unit developed above. Lets start writing in `math_config.py`:
-
-```python
-from unitzcore import *
+flows:
+    sum_ints:
+        Parse file newline:
+            filename: /Users/sudeepjathar/input.dat
+        Sum integer list:
+            +int_list: parsed_ints
 ```
 
-Configurations in unitz are nothing but python files. Here we import everything from unitzcore which is a inbuilt configuration. The unitzcore defines some dictionaries and flows which will be used in this tutorial later. At this point all the units of unitzcore are available in `math_config.py`. You can see them using the command as below:
+Description of the config file:
+
+* The `include: unitz` means that we are including all the flows and units defined in `unitz.yml`, which is shipped with the framework.
+* The `unit_modules: [tut_units]` means that we intend to use the units defined in the module `tut_units.py`.
+* `sum_ints` is the name of the flow
+* `Parse file newline` & `Sum integer list` are units that we defined. 
+* `filename` is the argument to `Parse file newline`. Similarly is the `+int_list`.
+* Note the leading `+` in `+int_list`. This tells that before executing `Sum integer list` set the value of `int_list` with the value stored in `parsed_ints`. Where did `parsed_ints` came from? Remember `o_parsed_ints` in the unit `Parse file newline`?. Any variable starting with `o_` is exported to the framework after stripping it. Here we introduce the term `chaining`. We chain the two units using the leading `+` mechanism. 
+
+Lets run it:
 
 ```shell
-sj:/Users/sudeepjathar/lab/unitz_tut> unitz listu math_config
- 1. dummy
- 2. print_ctx
- 3. delete_ctx
- 4. run_parallel
+~/lab/unitz  yaml ✗                                                                                       
+▶ unitz run tut_config sum_ints
+Parse file newline .............................................................. start
+Parse file newline .............................................................. ok
+
+Sum integer list ................................................................ start
+Sum = 9
+Sum integer list ................................................................ ok
 ```
-
-The `unitz listu <config>` command lists all units in `<config>` + anything which it inherits.
-We have not added anything in our config yet we some units ... these are from unitzcore. Lets add math units in `math_config.py` and try `listu`.
-
-```shell
-sj:/Users/sudeepjathar/lab/unitz_tut> unitz listu math_config
- 1. dummy
- 2. print_ctx
- 3. delete_ctx
- 4. run_parallel
- 5. add_numbers
-```
-
-We got our `add_numbers`. 
-
-### Adding a flow
-
-Lets use the unit in a flow in math_config.py:
-
-```python
-from unitzcore import *
-
-unit_modules.append('math_units')
-
-flows['add'] = {
-}
-```
-
-We started adding flow called `add`. `flows` is a dictionary defined in unitzcore. Lets add instances:
-
-```python
-from unitzcore import *
-
-unit_modules.append('math_units')
-
-flows['add'] = {
-    'instances' : {
-         'Addition #1' : {
-              'unit' : 'add_numbers',
-              'num1' : 3,
-              'num2' : 2
-         }
-    }
-}
-```
-
-We define instances in `instances` which is a dictionary. We defined instance with name `Addition #1`. This is a free text and its just used to name the instance. The `unit` is the name of the unit that we developed in `math_units.py` and `num1 and num2` are params. These should be same as the ones defined while writing the unit.  
-
-Why do we have instances? We want to have a way to repeatedly call a unit in the same flow. Since each invocation will have its own parameters we need to separate them and hence the instances.
-
-Now we add `order` in which instances will be executed:
-
-```python
-from unitzcore import *
-
-unit_modules.append('math_units')
-
-flows['add'] = {
-    'order' : ['Addition #1'],
-    'instances' : {
-         'Addition #1' : {
-              'unit' : 'add_numbers',
-              'num1' : 3,
-              'num2' : 2
-         }
-    }
-}
-```
-
-The `'order' : ['Addition #1']` is a list and the elements should be present in `instances`. So far we only have one instance but our flow is complete.
 
 ### Listing available flows
 
